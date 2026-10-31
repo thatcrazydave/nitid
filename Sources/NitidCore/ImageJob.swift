@@ -189,19 +189,26 @@ public enum ImageJob {
             out[kCGImagePropertyExifDictionary] = exif
         }
         if choice == .noLocation {
-            // Maker notes are opaque and some cameras put GPS in them, so they go with the GPS block.
-            out = out.filter { !($0.key as String).hasPrefix("{Maker") }
-            out[kCGImagePropertyGPSDictionary] = nil
-            if var iptc = out[kCGImagePropertyIPTCDictionary] as? [CFString: Any] {
-                for key in [kCGImagePropertyIPTCCity, kCGImagePropertyIPTCSubLocation, kCGImagePropertyIPTCProvinceState,
-                            kCGImagePropertyIPTCCountryPrimaryLocationName, kCGImagePropertyIPTCCountryPrimaryLocationCode,
-                            kCGImagePropertyIPTCExtLocationCreated, kCGImagePropertyIPTCExtLocationShown] { iptc[key] = nil }
-                out[kCGImagePropertyIPTCDictionary] = iptc
+            // An allowlist, so a place stored in a field nobody listed (maker notes, IPTC extensions) is dropped by default.
+            out = out.filter { Self.placeFreeBlocks.contains($0.key) }
+            if let iptc = out[kCGImagePropertyIPTCDictionary] as? [CFString: Any] {
+                out[kCGImagePropertyIPTCDictionary] = iptc.filter { Self.placeFreeIPTC.contains($0.key) }
             }
         }
         out[kCGImagePropertyOrientation] = 1
         return out
     }
+
+    static let placeFreeBlocks: Set<CFString> = [kCGImagePropertyTIFFDictionary, kCGImagePropertyExifDictionary, kCGImagePropertyExifAuxDictionary,
+                                                 kCGImagePropertyIPTCDictionary, kCGImagePropertyPNGDictionary, kCGImagePropertyJFIFDictionary]
+    static let placeFreeIPTC: Set<CFString> = [
+        kCGImagePropertyIPTCObjectName, kCGImagePropertyIPTCHeadline, kCGImagePropertyIPTCCaptionAbstract, kCGImagePropertyIPTCKeywords,
+        kCGImagePropertyIPTCCategory, kCGImagePropertyIPTCSupplementalCategory, kCGImagePropertyIPTCByline, kCGImagePropertyIPTCBylineTitle,
+        kCGImagePropertyIPTCCredit, kCGImagePropertyIPTCSource, kCGImagePropertyIPTCCopyrightNotice, kCGImagePropertyIPTCRightsUsageTerms,
+        kCGImagePropertyIPTCDateCreated, kCGImagePropertyIPTCTimeCreated, kCGImagePropertyIPTCDigitalCreationDate,
+        kCGImagePropertyIPTCDigitalCreationTime, kCGImagePropertyIPTCStarRating, kCGImagePropertyIPTCOriginatingProgram,
+        kCGImagePropertyIPTCProgramVersion,
+    ]
 
     /// Encodes into a hidden file that is renamed only once complete, so a stopped or failed save leaves nothing behind.
     static func write(_ cg: CGImage, format: ImageFormat, properties: [CFString: Any], quality: Double, name: String, directory: URL) throws -> URL {

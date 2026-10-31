@@ -197,22 +197,26 @@ final class ImagePipelineTests: XCTestCase {
         XCTAssertNil((stripped[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifDateTimeOriginal])
     }
 
-    func testRemovingLocationAlsoDropsMakerNotesAndIPTCPlaces() {
+    func testRemovingLocationKeepsOnlyPlaceFreeFields() {
         let props: [CFString: Any] = [
             kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 6.5],
             kCGImagePropertyMakerAppleDictionary: ["8": [1.0, 2.0]],
             kCGImagePropertyMakerCanonDictionary: ["LensModel": "EF"],
             kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCCity: "Lagos", kCGImagePropertyIPTCCaptionAbstract: "Beach",
+                                             kCGImagePropertyIPTCKeywords: ["sea"], kCGImagePropertyIPTCContentLocationName: ["Lekki"],
+                                             kCGImagePropertyIPTCContentLocationCode: ["NGA"], kCGImagePropertyIPTCCreatorContactInfo: ["CiAdrCity": "Lagos"],
                                              kCGImagePropertyIPTCExtLocationCreated: [[kCGImagePropertyIPTCExtLocationCity: "Lagos"]],
                                              kCGImagePropertyIPTCExtLocationShown: [[kCGImagePropertyIPTCExtLocationCountryName: "Nigeria"]]],
             kCGImagePropertyExifDictionary: [kCGImagePropertyExifFNumber: 1.8],
+            kCGImageProperty8BIMDictionary: [kCGImageProperty8BIMLayerNames: ["Lagos beach"]],
         ]
         let out = ImageJob.metadata(props, .noLocation)
         XCTAssertNil(out[kCGImagePropertyGPSDictionary])
         XCTAssertNil(out[kCGImagePropertyMakerAppleDictionary])
         XCTAssertNil(out[kCGImagePropertyMakerCanonDictionary])
         let iptc = out[kCGImagePropertyIPTCDictionary] as? [CFString: Any]
-        XCTAssertEqual(iptc?.keys.map { $0 as String }.sorted(), [kCGImagePropertyIPTCCaptionAbstract as String])
+        XCTAssertEqual(iptc?.keys.map { $0 as String }.sorted(), [kCGImagePropertyIPTCCaptionAbstract, kCGImagePropertyIPTCKeywords].map { $0 as String }.sorted())
+        XCTAssertNil(out[kCGImageProperty8BIMDictionary])
         XCTAssertEqual((out[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifFNumber] as? Double, 1.8)
         XCTAssertNotNil(ImageJob.metadata(props, .keep)[kCGImagePropertyMakerAppleDictionary])
     }
