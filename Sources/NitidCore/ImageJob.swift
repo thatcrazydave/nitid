@@ -189,10 +189,13 @@ public enum ImageJob {
             out[kCGImagePropertyExifDictionary] = exif
         }
         if choice == .noLocation {
+            // Maker notes are opaque and some cameras put GPS in them, so they go with the GPS block.
+            out = out.filter { !($0.key as String).hasPrefix("{Maker") }
             out[kCGImagePropertyGPSDictionary] = nil
             if var iptc = out[kCGImagePropertyIPTCDictionary] as? [CFString: Any] {
                 for key in [kCGImagePropertyIPTCCity, kCGImagePropertyIPTCSubLocation, kCGImagePropertyIPTCProvinceState,
-                            kCGImagePropertyIPTCCountryPrimaryLocationName, kCGImagePropertyIPTCCountryPrimaryLocationCode] { iptc[key] = nil }
+                            kCGImagePropertyIPTCCountryPrimaryLocationName, kCGImagePropertyIPTCCountryPrimaryLocationCode,
+                            kCGImagePropertyIPTCExtLocationCreated, kCGImagePropertyIPTCExtLocationShown] { iptc[key] = nil }
                 out[kCGImagePropertyIPTCDictionary] = iptc
             }
         }

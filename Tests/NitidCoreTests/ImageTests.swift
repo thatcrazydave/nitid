@@ -197,6 +197,26 @@ final class ImagePipelineTests: XCTestCase {
         XCTAssertNil((stripped[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifDateTimeOriginal])
     }
 
+    func testRemovingLocationAlsoDropsMakerNotesAndIPTCPlaces() {
+        let props: [CFString: Any] = [
+            kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 6.5],
+            kCGImagePropertyMakerAppleDictionary: ["8": [1.0, 2.0]],
+            kCGImagePropertyMakerCanonDictionary: ["LensModel": "EF"],
+            kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCCity: "Lagos", kCGImagePropertyIPTCCaptionAbstract: "Beach",
+                                             kCGImagePropertyIPTCExtLocationCreated: [[kCGImagePropertyIPTCExtLocationCity: "Lagos"]],
+                                             kCGImagePropertyIPTCExtLocationShown: [[kCGImagePropertyIPTCExtLocationCountryName: "Nigeria"]]],
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifFNumber: 1.8],
+        ]
+        let out = ImageJob.metadata(props, .noLocation)
+        XCTAssertNil(out[kCGImagePropertyGPSDictionary])
+        XCTAssertNil(out[kCGImagePropertyMakerAppleDictionary])
+        XCTAssertNil(out[kCGImagePropertyMakerCanonDictionary])
+        let iptc = out[kCGImagePropertyIPTCDictionary] as? [CFString: Any]
+        XCTAssertEqual(iptc?.keys.map { $0 as String }.sorted(), [kCGImagePropertyIPTCCaptionAbstract as String])
+        XCTAssertEqual((out[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifFNumber] as? Double, 1.8)
+        XCTAssertNotNil(ImageJob.metadata(props, .keep)[kCGImagePropertyMakerAppleDictionary])
+    }
+
     func testFormatLimitsAreCaughtBeforeWork() throws {
         let url = try write("strip.jpg", width: 20000, height: 2, type: .jpeg) { $0.setFillColor(gray: 0.5, alpha: 1); $0.fill(CGRect(x: 0, y: 0, width: 20000, height: 2)) }
         var s = JobSettings()
