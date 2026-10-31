@@ -1,0 +1,7 @@
+.build/
+build/
+.swiftpm/
+models/.venv/
+models/weights/
+models/build/
+models/compiled/
