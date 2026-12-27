@@ -67,17 +67,25 @@ public enum Capabilities {
         let arm = machine().appleSilicon
         switch id {
         case .appleSR:
+            #if compiler(>=6.2)
             guard #available(macOS 26.0, *), VTSuperResolutionScalerConfiguration.isSupported else {
                 return EngineInfo(id: id, device: "Neural Engine", nativeScales: [], state: .unsupported, note: "Needs macOS 26 on Apple silicon.")
             }
             return EngineInfo(id: id, device: "Neural Engine", nativeScales: VTSuperResolutionScalerConfiguration.supportedScaleFactors.map(Double.init),
                               state: AppleModels.state(.image), note: "Apple's highest-quality model.")
+            #else
+            return EngineInfo(id: id, device: "Neural Engine", nativeScales: [], state: .unsupported, note: "Built without the macOS 26 SDK.")
+            #endif
         case .appleFast:
+            #if compiler(>=6.2)
             guard #available(macOS 26.0, *), VTLowLatencySuperResolutionScalerConfiguration.isSupported else {
                 return EngineInfo(id: id, device: "Neural Engine", nativeScales: [], state: .unsupported, note: "Needs macOS 26 on Apple silicon.")
             }
             return EngineInfo(id: id, device: "Neural Engine", nativeScales: FastScaler.scales(), state: .ready,
                               note: "Quicker and cooler, a little less detail.")
+            #else
+            return EngineInfo(id: id, device: "Neural Engine", nativeScales: [], state: .unsupported, note: "Built without the macOS 26 SDK.")
+            #endif
         case .esrganPhoto, .esrganArt, .esrganFast:
             let found = ModelStore.url(for: id) != nil
             let note = id == .esrganPhoto ? "Open model for photos." : id == .esrganArt ? "Open model for drawings and anime." : "Small open model, quick."
@@ -122,16 +130,21 @@ public enum AppleModels {
     public enum Kind: Sendable { case image, video }
 
     public static func state(_ kind: Kind) -> ModelState {
+        #if compiler(>=6.2)
         guard #available(macOS 26.0, *), let c = config(kind) else { return .unsupported }
         switch c.configurationModelStatus {
         case .ready: return .ready
         case .downloading: return .downloading(Double(c.configurationModelPercentageAvailable))
         default: return .needsDownload
         }
+        #else
+        return .unsupported
+        #endif
     }
 
     /// Downloads through the system. A failed download can still leave the model installed, so the status decides.
     public static func download(_ kind: Kind, progress: @escaping @Sendable (Double) -> Void) async throws {
+        #if compiler(>=6.2)
         guard #available(macOS 26.0, *), let c = config(kind) else { throw NitidError.engineUnavailable("This Mac can't run Apple's model.") }
         if c.configurationModelStatus == .ready { return }
         let poll = Task {
@@ -146,8 +159,12 @@ public enum AppleModels {
         }
         if c.configurationModelStatus == .ready { progress(1); return }
         throw NitidError.modelNotReady("Apple's model didn't finish downloading (\(failure?.localizedDescription ?? "no reason given")). Check the connection and try again.")
+        #else
+        throw NitidError.engineUnavailable("This build was compiled without the macOS 26 SDK.")
+        #endif
     }
 
+    #if compiler(>=6.2)
     @available(macOS 26.0, *)
     static func config(_ kind: Kind) -> VTSuperResolutionScalerConfiguration? {
         let scale = VTSuperResolutionScalerConfiguration.supportedScaleFactors.first ?? 4
@@ -157,6 +174,7 @@ public enum AppleModels {
             : VTSuperResolutionScalerConfiguration(frameWidth: 1920, frameHeight: 1080, scaleFactor: scale, inputType: .video,
                                                    usePrecomputedFlow: false, qualityPrioritization: .normal, revision: VTSuperResolutionScalerConfiguration.defaultRevision)
     }
+    #endif
 }
 
 /// Finds the compiled Core ML models: inside the app, or in `NITID_MODELS` for the command line and tests.

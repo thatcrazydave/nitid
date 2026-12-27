@@ -234,9 +234,13 @@ final class FrameScaler {
         turn = settings.engine == .appleSR && height > width
         let (w, h) = turn ? (height, width) : (width, height)
         if settings.engine == .appleSR {
+            #if compiler(>=6.2)
             guard #available(macOS 26.0, *) else { throw NitidError.engineUnavailable("Apple Super Resolution needs macOS 26.") }
             temporal = try VideoSRScaler(width: w, height: h, context: context)
             tiled = nil
+            #else
+            throw NitidError.engineUnavailable("This build was compiled without the macOS 26 SDK.")
+            #endif
         } else if settings.engine.hasModel {
             tiled = try Engines.make(settings.engine, factor: factor, width: w, height: h, compute: settings.compute, context: context)
             temporal = nil
@@ -251,6 +255,7 @@ final class FrameScaler {
         if turn { image = image.oriented(.right) }
         image = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
         var canvas: Canvas?
+        #if compiler(>=6.2)
         if #available(macOS 26.0, *), let sr = temporal as? VideoSRScaler {
             image = try sr.scale(image, time: time, colorSpace: colorSpace)
         } else if let engine = tiled {
@@ -261,6 +266,16 @@ final class FrameScaler {
                 image = canvas!.image(colorSpace: colorSpace)
             }
         }
+        #else
+        if let engine = tiled {
+            if Int(image.extent.width) == engine.tileWidth, Int(image.extent.height) == engine.tileHeight {
+                image = try engine.upscale(image, colorSpace: colorSpace)
+            } else {
+                canvas = try Tiler.pass(image, engine: engine, colorSpace: colorSpace, sixteen: tenBit(frame), context: context, tileDone: {}, checkpoint: {})
+                image = canvas!.image(colorSpace: colorSpace)
+            }
+        }
+        #endif
         if turn { image = image.oriented(.left) }
         image = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
         image = ImageJob.sharpen(ImageJob.resample(image, width: plan.outWidth, height: plan.outHeight), sharpen)
@@ -276,6 +291,7 @@ final class FrameScaler {
     }
 }
 
+#if compiler(>=6.2)
 /// Apple's video super resolution: each frame is scaled with the one before it, so fine detail doesn't shimmer.
 @available(macOS 26.0, *)
 final class VideoSRScaler {
@@ -323,3 +339,4 @@ final class VideoSRScaler {
 
     private var previous = CMTime.zero
 }
+#endif

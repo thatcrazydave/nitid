@@ -22,17 +22,25 @@ enum Engines {
         let lowMemory = ProcessInfo.processInfo.physicalMemory <= 8 << 30
         switch id {
         case .appleSR:
+            #if compiler(>=6.2)
             guard #available(macOS 26.0, *) else { throw NitidError.engineUnavailable("Apple Super Resolution needs macOS 26.") }
             // On an M4, 1920-pixel tiles do the most pixels per second but Apple's model then holds about 3 GB;
             // 512-pixel tiles hold about 1 GB, which an 8 GB Mac can spare.
             let side = lowMemory ? 512 : 1920
             return try AppleSRScaler(width: Tiler.balanced(length: width, maxTile: side, align: 1),
                                      height: Tiler.balanced(length: height, maxTile: side, align: 1), context: context)
+            #else
+            throw NitidError.engineUnavailable("This build was compiled without the macOS 26 SDK.")
+            #endif
         case .appleFast:
+            #if compiler(>=6.2)
             guard #available(macOS 26.0, *) else { throw NitidError.engineUnavailable("Apple Fast Super Resolution needs macOS 26.") }
             let side = FastScaler.maxSide(factor), floor = FastScaler.minSide
             let fit = { (n: Int) in max(floor, Tiler.balanced(length: n, maxTile: side, align: 2)) }
             return try FastSRScaler(width: fit(width), height: fit(height), factor: factor, context: context)
+            #else
+            throw NitidError.engineUnavailable("This build was compiled without the macOS 26 SDK.")
+            #endif
         case .esrganPhoto, .esrganArt, .esrganFast:
             return try CoreMLScaler(id, compute: compute, context: context)
         case .lanczos, .none:
@@ -58,6 +66,8 @@ func tagVideo(_ buffer: CVPixelBuffer, colorSpace: CGColorSpace) {
     CVBufferSetAttachment(buffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
 }
 
+// VTFrameProcessor super-resolution APIs ship in the macOS 26 SDK (Swift 6.2+).
+#if compiler(>=6.2)
 @available(macOS 26.0, *)
 extension VTFrameProcessor {
     /// Waits on the completion handler: in testing the synchronous call returned before writing any pixels.
@@ -115,37 +125,55 @@ final class AppleSRScaler: TileEngine {
         return CIImage(cvPixelBuffer: output, options: [.colorSpace: colorSpace])
     }
 }
+#endif
 
 public enum FastScaler {
     public static func scales() -> [Double] {
+        #if compiler(>=6.2)
         guard #available(macOS 26.0, *) else { return [] }
+        #if compiler(>=6.4)
         if #available(macOS 27.0, *) { return VTLowLatencySuperResolutionScalerConfiguration.supportedScaleFactors.map(Double.init) }
+        #endif
         return VTLowLatencySuperResolutionScalerConfiguration.supportedScaleFactors(frameWidth: 256, frameHeight: 256).map(Double.init)
+        #else
+        return []
+        #endif
     }
 
     static var minSide: Int {
+        #if compiler(>=6.2)
         guard #available(macOS 26.0, *), let d = VTLowLatencySuperResolutionScalerConfiguration.minimumDimensions else { return 96 }
         return Int(max(d.width, d.height))
+        #else
+        return 96
+        #endif
     }
 
     /// The largest even square tile the fast scaler takes at this factor.
     static func maxSide(_ factor: Double) -> Int {
+        #if compiler(>=6.2)
         guard #available(macOS 26.0, *) else { return 0 }
+        #if compiler(>=6.4)
         if #available(macOS 27.0, *) {
             let dim = VTLowLatencySuperResolutionScalerConfiguration.maximumDimension(forSpatialScaleFactor: Float(factor)) ?? 0
             let pixels = VTLowLatencySuperResolutionScalerConfiguration.maximumPixelCount(forSpatialScaleFactor: Float(factor)) ?? 0
             let side = min(dim, Int(Double(pixels).squareRoot()))
             return side - side % 2
         }
+        #endif
         var lo = minSide, hi = Int(VTLowLatencySuperResolutionScalerConfiguration.maximumDimensions?.width ?? 1280)
         while lo < hi {
             let mid = (lo + hi + 1) / 2
             if VTLowLatencySuperResolutionScalerConfiguration.supportedScaleFactors(frameWidth: mid, frameHeight: mid).contains(Float(factor)) { lo = mid } else { hi = mid - 1 }
         }
         return lo - lo % 2
+        #else
+        return 0
+        #endif
     }
 }
 
+#if compiler(>=6.2)
 @available(macOS 26.0, *)
 final class FastSRScaler: TileEngine {
     let factor: Double
@@ -187,6 +215,7 @@ final class FastSRScaler: TileEngine {
         return CIImage(cvPixelBuffer: output, options: [.colorSpace: colorSpace])
     }
 }
+#endif
 
 final class CoreMLScaler: TileEngine {
     let factor: Double
