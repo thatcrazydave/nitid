@@ -1,7 +1,29 @@
 .build/
-build/
 .swiftpm/
+build/
+.DS_Store
+
+# Model conversion artifacts and downloaded weights
 models/.venv/
 models/weights/
 models/build/
 models/compiled/
+__pycache__/
+*.pyc
+*.pth
+*.pt
+*.onnx
+*.mlpackage/
+*.mlmodelc/
+
+# Local packaging, logs, and temporary media
+*.dmg
+*.zip
+*.tar.gz
+*.log
+*.pem
+*.key
+*.p12
+.env
+.env.*
+!.env.example

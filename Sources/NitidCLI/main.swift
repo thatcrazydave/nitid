@@ -33,14 +33,18 @@ if args.first == "caps" {
 if args.first == "download" {
     let kind: AppleModels.Kind = args.dropFirst().first == "video" ? .video : .image
     let done = DispatchSemaphore(value: 0)
+    var failure: String?
     Task {
         do {
             try await AppleModels.download(kind) { print(String(format: "  %.0f%%", $0 * 100)) }
             print("ready")
-        } catch { print(error.localizedDescription) }
+        } catch {
+            failure = error.localizedDescription
+        }
         done.signal()
     }
     done.wait()
+    if let failure { fail(failure) }
     exit(0)
 }
 
